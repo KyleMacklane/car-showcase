@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Car Selector - Concept</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Arial', sans-serif; }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #selected-car-name {
+            font-weight: bold;
+            color: #ffaa00;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        🚗 Selected: <span id="selected-car-name">None</span> (Click on a car)
+    </div>
+
+    <!-- Import Three.js core library and add-ons -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- Setup Scene, Camera, Renderers ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x111122); // Dark blue-ish background
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 2, 8); // Position camera to see the cars
+
+        // WebGL Renderer for 3D objects
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // Enable shadows for better depth
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        // CSS2 Renderer for text labels (simple HTML labels)
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'absolute';
+        labelRenderer.domElement.style.top = '0px';
+        labelRenderer.domElement.style.left = '0px';
+        labelRenderer.domElement.style.pointerEvents = 'none'; // Allow clicking through labels to the canvas
+        document.body.appendChild(labelRenderer.domElement);
+
+        // --- Controls ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = false;
+        controls.enableZoom = true;
+        controls.maxPolarAngle = Math.PI / 2; // Restrict below horizon
+        controls.target.set(0, 1, 0);
+
+        // --- Lighting ---
+        // Ambient light
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+
+        // Main directional light (simulating sun)
+        const sunLight = new THREE.DirectionalLight(0xffeedd, 1);
+        sunLight.position.set(5, 10, 7);
+        sunLight.castShadow = true;
+        sunLight.receiveShadow = true;
+        sunLight.shadow.mapSize.width = 1024;
+        sunLight.shadow.mapSize.height = 1024;
+        const d = 10;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        sunLight.shadow.camera.near = 2;
+        sunLight.shadow.camera.far = 20;
+        scene.add(sunLight);
+
+        // Fill light from the back
+        const backLight = new THREE.PointLight(0x4466ff, 0.5);
+        backLight.position.set(-2, 3, -5);
+        scene.add(backLight);
+
+        // --- Ground and Helpers ---
+        const gridHelper = new THREE.GridHelper(20, 20, 0x888888, 0x444444);
+        gridHelper.position.y = -0.01;
+        scene.add(gridHelper);
+
+        // A simple ground plane to catch shadows
+        const groundMaterial = new THREE.ShadowMaterial({ opacity: 0.3 });
+        const groundPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(20, 20),
+            groundMaterial
+        );
+        groundPlane.rotation.x = -Math.PI / 2;
+        groundPlane.position.y = 0;
+        groundPlane.receiveShadow = true;
+        scene.add(groundPlane);
+
+        // --- Create Car Objects (using primitive shapes as placeholders) ---
+        // In a real app, you would load GLTF models here.
+        
+        // Helper function to create a simple car group
+        function createSimpleCar(color, positionX, name) {
+            const carGroup = new THREE.Group();
+
+            // Body
+            const bodyGeo = new THREE.BoxGeometry(1.8, 0.6, 4);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: color, emissive: 0x000000, roughness: 0.4, metalness: 0.6 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.3;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            carGroup.add(body);
+
+            // Cabin (top)
+            const cabinGeo = new THREE.BoxGeometry(1.2, 0.4, 1.8);
+            const cabinMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0x000000, roughness: 0.3, metalness: 0.1 });
+            const cabin = new THREE.Mesh(cabinGeo, cabinMat);
+            cabin.position.set(0, 0.8, -0.2);
+            cabin.castShadow = true;
+            cabin.receiveShadow = true;
+            carGroup.add(cabin);
+
+            // Windows (simple blue tint)
+            const windowGeo = new THREE.BoxGeometry(1.1, 0.25, 1.6);
+            const windowMat = new THREE.MeshStandardMaterial({ color: 0x88aaff, emissive: 0x000000, transparent: true, opacity: 0.5 });
+            const windows = new THREE.Mesh(windowGeo, windowMat);
+            windows.position.set(0, 0.95, -0.2);
+            windows.castShadow = true;
+            windows.receiveShadow = true;
+            carGroup.add(windows);
+
+            // Wheels
+            const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.4, 24);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x000000, roughness: 0.8 });
+            
+            const positions = [
+                [-0.8, 0.2, 1.2], // front left
+                [0.8, 0.2, 1.2],  // front right
+                [-0.8, 0.2, -1.2], // rear left
+                [0.8, 0.2, -1.2]  // rear right
+            ];
+
+            positions.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+                wheel.rotation.z = Math.PI / 2;
+                wheel.position.set(pos[0], pos[1], pos[2]);
+                wheel.castShadow = true;
+                wheel.receiveShadow = true;
+                carGroup.add(wheel);
+            });
+
+            carGroup.position.set(positionX, 0, 0);
+            
+            // Store the car's name and original position for interaction
+            carGroup.userData = { name: name, originalX: positionX, isSelected: false };
+
+            // Create an HTML label for the car name
+            const labelDiv = document.createElement('div');
+            labelDiv.textContent = name;
+            labelDiv.style.color = 'white';
+            labelDiv.style.fontSize = '20px';
+            labelDiv.style.fontWeight = 'bold';
+            labelDiv.style.textShadow = '2px 2px 2px black';
+            labelDiv.style.backgroundColor = 'rgba(0,0,0,0.5)';
+            labelDiv.style.padding = '4px 12px';
+            labelDiv.style.borderRadius = '12px';
+            labelDiv.style.border = '2px solid ' + (typeof color === 'string' ? color : '#ffffff');
+            labelDiv.style.pointerEvents = 'none'; // Make label non-interactive
+            
+            const label = new CSS2DObject(labelDiv);
+            label.position.set(0, 1.8, 0); // Position label above the car
+            carGroup.add(label);
+
+            return carGroup;
+        }
+
+        // Create two cars at different positions
+        const car1 = createSimpleCar(0xff3333, -2.5, 'Sports Coupe');
+        const car2 = createSimpleCar(0x3333ff, 2.5, 'Luxury Sedan');
+        const car3 = createSimpleCar(0x33ff33, 0, 'Electric Hatchback');
+        const car4 = createSimpleCar(0xffff33, 5, 'Classic Roadster');
+        const car5 = createSimpleCar(0xff33ff, -5, 'Off-Road SUV');
+        const car6 = createSimpleCar(0x33ffff, -7.5, 'Futuristic Concept');
+        
+        scene.add(car1);
+        scene.add(car2);
+        scene.add(car3);
+        scene.add(car4);
+        scene.add(car5);
+        scene.add(car6);
+
+        // Store all cars in an array for raycasting
+        const cars = [car1, car2, car3, car4, car5, car6];
+
+        // --- State for animation ---
+        let activeCar = null; // Currently selected car group
+        let targetCameraPosition = null;
+        let targetControlsTarget = null;
+
+        // --- Raycaster for clicking ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function onClick(event) {
+            // Calculate mouse position in normalized device coordinates (-1 to +1)
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+
+            // Check for intersections with our cars
+            const intersects = raycaster.intersectObjects(cars, true); // true to check children
+
+            if (intersects.length > 0) {
+                // Find the top-level car group (the parent of the intersected part)
+                let selectedGroup = intersects[0].object;
+                while (selectedGroup.parent && !cars.includes(selectedGroup)) {
+                    selectedGroup = selectedGroup.parent;
+                }
+                
+                if (cars.includes(selectedGroup)) {
+                    selectCar(selectedGroup);
+                }
+            } else {
+                // Deselect? Optional: click on background to reset view
+                // resetView();
+            }
+        }
+
+        function selectCar(carGroup) {
+            if (activeCar === carGroup) return; // Already selected
+
+            // Deselect previous car (reset its position if needed)
+            if (activeCar) {
+                // Animate back to original position (simplified: set directly)
+                activeCar.position.x = activeCar.userData.originalX;
+                activeCar.userData.isSelected = false;
+            }
+
+            // Select new car
+            activeCar = carGroup;
+            activeCar.userData.isSelected = true;
+
+            // Update UI
+            document.getElementById('selected-car-name').textContent = activeCar.userData.name;
+
+            // --- Animate the selected car forward ---
+            // Tweening library would be better, but we'll just set the target for our animation loop
+            // In a full implementation, you'd use GSAP or similar for smooth motion.
+            // Here, we'll just move it immediately for simplicity in this example.
+            // But let's set a target position for the car.
+            carGroup.position.x = carGroup.userData.originalX; // Start from original
+            // We'll animate in the loop
+
+            // --- Set camera target for close-up view ---
+            // We want to look at the car from a nice angle
+            targetControlsTarget = carGroup.position.clone();
+            targetControlsTarget.y = 1.0; // Look at the center of the car
+
+            // Position camera relative to the car (e.g., front-left corner)
+            targetCameraPosition = carGroup.position.clone();
+            targetCameraPosition.x += 2.5; // Move camera to the right of the car
+            targetCameraPosition.y += 1.5; // Slightly above
+            targetCameraPosition.z += 4; // Pull back a bit on Z? Actually we want to be closer.
+            // Better: set absolute camera position relative to car
+            targetCameraPosition = new THREE.Vector3(
+                carGroup.position.x + 2,
+                carGroup.position.y + 1.5,
+                carGroup.position.z + 3
+            );
+            
+            // Also move the car forward a bit
+            carGroup.position.x = carGroup.userData.originalX; // We'll animate this too
+        }
+
+        function resetView() {
+            activeCar = null;
+            document.getElementById('selected-car-name').textContent = 'None';
+            
+            targetCameraPosition = new THREE.Vector3(0, 2, 8);
+            targetControlsTarget = new THREE.Vector3(0, 1, 0);
+
+            // Reset car positions
+            cars.forEach(car => {
+                car.position.x = car.userData.originalX;
+                car.userData.isSelected = false;
+            });
+        }
+
+        // Add event listener
+        window.addEventListener('click', onClick);
+
+        // --- Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Smoothly move camera to target if set
+            if (targetCameraPosition && targetControlsTarget) {
+                // Lerp (linear interpolation) for smooth movement
+                controls.target.lerp(targetControlsTarget, 0.1);
+                camera.position.lerp(targetCameraPosition, 0.1);
+                
+                // If very close to target, snap (optional)
+                if (camera.position.distanceTo(targetCameraPosition) < 0.05) {
+                    camera.position.copy(targetCameraPosition);
+                    controls.target.copy(targetControlsTarget);
+                    // targetCameraPosition = null; // Stop updating? Or keep following if car moves
+                }
+            }
+
+            // Animate selected car moving forward
+            if (activeCar) {
+                // Move car towards a forward position
+                const targetX = activeCar.userData.originalX; // We want it to stay on X but move forward on Z?
+                // Actually, to make it "bigger", we'll move it closer on Z and maybe up a bit.
+                // But in our camera view, moving forward on Z (towards camera) makes it appear larger.
+                // Let's animate Z position.
+                const targetZ = -1.5; // Move towards camera (which is at +Z)
+                activeCar.position.z += (targetZ - activeCar.position.z) * 0.1;
+                
+                // Also, maybe move other cars back
+                cars.forEach(car => {
+                    if (car !== activeCar) {
+                        car.position.z += (0 - car.position.z) * 0.05; // Return to original Z=0
+                    }
+                });
+            } else {
+                // Reset all car Z positions
+                cars.forEach(car => {
+                    car.position.z += (0 - car.position.z) * 0.1;
+                });
+            }
+
+            controls.update(); // Only needed if damping or autoRotate is enabled
+
+            // Render WebGL
+            renderer.render(scene, camera);
+
+            // Render CSS2D labels (must be called after WebGL render)
+            labelRenderer.render(scene, camera);
+        }
+
+        animate();
+
+        // --- Handle Window Resize ---
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Optional: Add some stars or environment
+        // ...
+
+        console.log('3D Car Selector ready!');
+    </script>
+</body>
+</html>
